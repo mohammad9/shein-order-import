@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2563eb">
+<title>SHEIN Order Import</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1d2127; --muted:#6b7280; --line:#dde1e6; --accent:#2563eb; --ok:#15803d; --err:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", Tahoma, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:1000px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  h1 { font-size:18px; margin:0 0 10px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  input[type=text], input[type=password], input[type=number], input[type=url], textarea {
+    width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; color:inherit; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; border-color:transparent; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .muted { color:var(--muted); font-size:13px; }
+  .status { font-size:14px; min-height:20px; margin-top:6px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+  .req { color:var(--err); }
+  .invalid { border-color:var(--err) !important; background:#fef2f2 !important; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; max-height:120px; overflow:auto; padding:2px; }
+  .chip { padding:4px 10px; border:1px solid var(--line); border-radius:999px; font-size:13px; cursor:pointer; user-select:none; }
+  .chip.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .bm { display:inline-block; padding:8px 14px; border-radius:6px; background:#111827; color:#fff; text-decoration:none; font-weight:600; cursor:grab; }
+  ol.steps { margin:6px 0 0; padding-left:20px; font-size:14px; }
+  .paste { min-height:60px; font-size:13px; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .bar.sticky { position:sticky; top:0; z-index:5; background:var(--bg); padding:8px 0; }
+
+  .item { display:grid; grid-template-columns:150px 1fr; gap:14px; }
+  .item img.pic { width:150px; height:200px; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:#eee; }
+  .item .title { font-size:13px; color:var(--muted); max-height:3.6em; overflow:hidden; }
+  .item .grid { display:grid; grid-template-columns:110px 1fr 110px 110px; gap:10px; }
+  .item.done { opacity:.6; }
+  .item.done .form { display:none; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; margin-inline-end:4px; }
+  .vars { width:100%; border-collapse:collapse; margin-top:6px; font-size:14px; }
+  .vars th { text-align:left; font-weight:500; color:var(--muted); font-size:12px; padding:4px 6px; }
+  .vars td { padding:3px 6px; border-top:1px solid var(--line); }
+  .vars input { padding:5px 8px; }
+  details summary { cursor:pointer; font-weight:600; }
+  .attr { border:1px solid var(--line); border-radius:8px; padding:8px; margin-top:6px; }
+  .attr-top { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .attr-top .aname { flex:1; min-width:120px; }
+  .attr-top label { margin:0; display:flex; gap:4px; align-items:center; color:var(--text); white-space:nowrap; }
+  .attr .vals { margin-top:6px; }
+  .attr .chips { margin-top:6px; max-height:100px; }
+  .chips.pick .chip { border-style:dashed; }
+  .chips.pick .chip.on { border-style:solid; }
+
+  @media (max-width:640px) {
+    .wrap { padding:10px; }
+    .item { grid-template-columns:90px 1fr; gap:10px; }
+    .item img.pic { width:90px; height:120px; }
+    .item .grid { grid-template-columns:1fr 1fr; }
+    input[type=text], input[type=password], input[type=number], input[type=url], textarea { font-size:16px; }
+    .chip { padding:7px 12px; font-size:14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <details id="settingsBox">
+      <summary>Settings</summary>
+      <label>Store URL</label>
+      <input type="url" id="site" placeholder="https://mystore.com">
+      <label>WordPress username</label>
+      <input type="text" id="user">
+      <label>Application password</label>
+      <input type="password" id="pass" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx">
+      <div class="muted" style="margin-top:6px">Same login as the Quick Product Add page. Saved only in this browser.</div>
+      <div class="bar" style="margin-top:10px"><button type="button" id="save">Save &amp; connect</button></div>
+      <div class="status" id="connStatus"></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h1>Import a SHEIN order</h1>
+    <details id="howBox">
+      <summary>How it works (one-time setup)</summary>
+      <ol class="steps">
+        <li>Drag this button to your bookmarks bar: <a class="bm" id="bookmarklet" href="#">📋 Copy SHEIN order</a></li>
+        <li>On ar.shein.com open the order (My Orders → the order → its detail page) and click the bookmark. It copies all items.</li>
+        <li>Come back here and press <b>Ctrl+V</b> anywhere (or paste into the box below).</li>
+      </ol>
+    </details>
+    <label>Paste the copied order here</label>
+    <textarea id="pasteBox" class="paste" placeholder="Ctrl+V"></textarea>
+    <div class="status" id="importStatus"></div>
+  </div>
+
+  <div class="bar sticky" id="topBar" hidden>
+    <button class="primary" id="addAll">Add all ready items</button>
+    <span class="muted" id="summary"></span>
+    <span style="flex:1"></span>
+    <button id="clearAll">Clear list</button>
+  </div>
+  <div id="items"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const NAME_DIGITS = 5;   // product name = last 5 digits of the SHEIN SKU
+// selling price = SHEIN price × 1.5 + 3, rounded to 2 decimals
+const PRICE_MULT = 1.5, PRICE_ADD = 3;
+const sellPrice = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * PRICE_MULT + PRICE_ADD).toFixed(2)); };
+const lc = s => s.toLocaleLowerCase();
+const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
+let globalAttrs = [];   // store attributes: [{ id, name, terms: [{ id, name }] }]
+let cfg = {};
+try { cfg = JSON.parse(localStorage.getItem('qpa_cfg') || '{}'); } catch {}
+let categories = [];
+let groups = [];
+
+// ---------- bookmarklet (runs on the SHEIN order detail page) ----------
+function sheinCopy() {
+  const toast = (msg, bad) => {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:999999;padding:14px 22px;border-radius:8px;font:16px sans-serif;color:#fff;background:' + (bad ? '#b91c1c' : '#15803d');
+    document.body.appendChild(d); setTimeout(() => d.remove(), 3500);
+  };
+  const rows = [...document.querySelectorAll('table tbody tr')].filter(tr => /SKU:/.test(tr.innerText) && tr.children.length >= 4);
+  if (!rows.length) { toast('No items found — open the order DETAIL page first', true); return; }
+  const abs = u => u.startsWith('//') ? 'https:' + u : u;
+  const items = rows.map(tr => {
+    const td = tr.children;
+    const lines = td[0].innerText.split('\n').map(s => s.trim()).filter(Boolean);
+    const th = (tr.querySelector('img') || {}).getAttribute?.('src') || '';
+    return {
+      title: lines[0] || '',
+      attrs: lines.slice(1).find(l => !/لا يمكن|cannot|return/i.test(l)) || '',
+      qty: parseInt(td[1].innerText, 10) || 1,
+      sku: td[2].innerText.replace(/SKU:\s*/i, '').trim(),
+      cost: td[3].innerText.trim().split('\n')[0],
+      thumb: abs(th), img: abs(th.replace(/_thumbnail_\d+x\d+/, '')),
+    };
+  });
+  const text = JSON.stringify({ shein: 1, order: location.pathname.split('/').pop(), items });
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); };
+  (navigator.clipboard ? navigator.clipboard.writeText(text).catch(fallback) : Promise.resolve(fallback()))
+    .then(() => toast('✓ Copied ' + items.length + ' items — paste them in the import page'));
+}
+$('bookmarklet').href = 'javascript:(' + encodeURIComponent(sheinCopy.toString()) + ')()';
+$('bookmarklet').onclick = e => { e.preventDefault(); setStatus($('importStatus'), 'Drag the button to the bookmarks bar instead of clicking it here.', 'err'); };
+
+// ---------- settings / API ----------
+$('site').value = cfg.site || ''; $('user').value = cfg.user || ''; $('pass').value = cfg.pass || '';
+if (!cfg.site) $('settingsBox').open = true;
+$('save').onclick = async () => {
+  cfg = { site: $('site').value.trim().replace(/\/+$/, ''), user: $('user').value.trim(), pass: $('pass').value.trim() };
+  try { localStorage.setItem('qpa_cfg', JSON.stringify(cfg)); } catch {}
+  await loadCats($('connStatus'));
+};
+function authHeader() {
+  const bytes = new TextEncoder().encode(cfg.user + ':' + cfg.pass);
+  return 'Basic ' + btoa(String.fromCharCode(...bytes));
+}
+async function api(path, opts = {}) {
+  const res = await fetch(cfg.site + '/wp-json/' + path, {
+    ...opts,
+    headers: { Authorization: authHeader(), ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(opts.headers || {}) },
+  });
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = text; }
+  if (!res.ok) throw new Error((data && data.message) || ('HTTP ' + res.status));
+  return data;
+}
+async function loadCats(statusEl = $('importStatus')) {
+  if (!cfg.site) return;
+  setStatus(statusEl, 'Connecting…');
+  try {
+    let all = [], page = 1, batch;
+    do {
+      batch = await api(`wc/v3/products/categories?per_page=100&page=${page++}&orderby=name`);
+      all = all.concat(batch);
+    } while (batch.length === 100);
+    categories = all.map(c => ({ id: c.id, name: c.name.replace(/&amp;/g, '&') }));
+    const attrs = await api('wc/v3/products/attributes');
+    globalAttrs = [];
+    for (const a of attrs) {
+      let terms = [], tp = 1, tb;
+      do {
+        tb = await api(`wc/v3/products/attributes/${a.id}/terms?per_page=100&page=${tp++}`);
+        terms = terms.concat(tb.map(t => ({ id: t.id, name: t.name.replace(/&amp;/g, '&') })));
+      } while (tb.length === 100);
+      globalAttrs.push({ id: a.id, name: a.name.replace(/&amp;/g, '&'), terms });
+    }
+    setStatus(statusEl, `Connected — ${categories.length} categories, ${globalAttrs.length} attributes loaded.`, 'ok');
+    renderItems();
+  } catch (e) {
+    setStatus(statusEl, 'Connection failed: ' + e.message, 'err');
+  }
+}
+
+// ---------- import ----------
+function importOrder(text) {
+  let data;
+  try { data = JSON.parse(text.trim()); } catch { data = null; }
+  if (!data || !data.shein || !Array.isArray(data.items)) {
+    setStatus($('importStatus'), 'That is not a copied SHEIN order. Use the "📋 Copy SHEIN order" bookmark on the order detail page.', 'err');
+    return;
+  }
+  // one product per SHEIN SKU; lines with different color/size under the same SKU become variants.
+  // A SKU already in the list (not yet added to the store) gets the new pieces/variants instead of a new card.
+  const touched = new Set(), made = new Set();
+  for (const it of data.items) {
+    let g = groups.find(x => x.sku === it.sku && x.state !== 'done');
+    if (!g) {
+      // WooCommerce SKU = the full SHEIN SKU; name starts as its last digits
+      g = { sku: it.sku, code: it.sku.trim(), title: it.title, cost: it.cost, img: it.img, thumb: it.thumb,
+            name: it.sku.replace(/\D/g, '').slice(-NAME_DIGITS), price: sellPrice(it.cost), cats: new Set(), variants: [], rows: [], varVals: {}, state: 'todo', msg: '' };
+      groups.push(g);
+      made.add(g);
+    }
+    touched.add(g);
+    let v = g.variants.find(v => v.attrs === it.attrs);
+    if (!v) g.variants.push(v = { attrs: it.attrs, qty: 0 });
+    v.qty += it.qty;
+  }
+  touched.forEach(syncVariants);
+  const merged = touched.size - made.size;
+  setStatus($('importStatus'), `✓ Order ${data.order || ''}: ${data.items.length} lines → ${made.size} new products` +
+    (merged ? `, ${merged} added to products already in the list` : '') + '.', 'ok');
+  $('pasteBox').value = '';
+  renderItems();
+}
+// recompute stock, variant labels and the automatic "Size" attribute after new pieces arrive
+function syncVariants(g) {
+  g.stock = String(g.variants.reduce((n, v) => n + v.qty, 0));
+  g.variants.forEach(v => { v.label = v.attrs; });
+  if (g.variants.length < 2) return;
+  // drop the parts every variant shares ("Black / XS", "Black / M" -> "XS", "M")
+  const parts = g.variants.map(v => v.attrs.split(' / '));
+  const n = Math.min(...parts.map(p => p.length));
+  const same = i => parts.every(p => p[i] === parts[0][i]);
+  g.variants.forEach((v, k) => { const keep = parts[k].filter((x, i) => !(i < n && same(i))); if (keep.length) v.label = keep.join(' / '); });
+  // same SHEIN SKU in several sizes -> a "Size" attribute with the ordered quantity per size
+  if (!g.autoRow) { g.autoRow = { gid: 0, name: 'Size', values: [], variation: true }; g.rows.push(g.autoRow); }
+  if (!g.rows.includes(g.autoRow)) return;   // you removed the automatic Size row: leave your own attributes alone
+  const r = g.autoRow;
+  r.values = [...new Set(g.variants.map(v => v.label))];
+  g.variants.forEach(v => { const k = comboKey([{ r, v: v.label }]); g.varVals[k] = { ...g.varVals[k], stock: String(v.qty) }; });
+}
+$('pasteBox').addEventListener('input', e => { if (e.target.value.trim().startsWith('{')) importOrder(e.target.value); });
+document.addEventListener('paste', e => {
+  if (e.target.closest && e.target.closest('input, textarea')) return;   // normal paste into fields
+  const t = e.clipboardData.getData('text');
+  if (t.trim().startsWith('{')) { e.preventDefault(); importOrder(t); }
+});
+
+// ---------- item cards ----------
+const gattr = id => globalAttrs.find(a => a.id === id);
+const rowName = r => r.gid ? (gattr(r.gid) || {}).name || '' : r.name.trim();
+const comboKey = picks => picks.map(p => lc(rowName(p.r) + '=' + p.v)).join('|');
+function combos(g) {
+  const vr = g.rows.filter(r => r.variation && r.values.length && rowName(r));
+  if (!vr.length) return [];
+  let out = [[]];
+  for (const r of vr) out = out.flatMap(c => r.values.map(v => [...c, { r, v }]));
+  return out.map(picks => ({ picks, key: comboKey(picks), label: picks.map(p => p.v).join(' / ') }));
+}
+function dupCodes() {
+  const seen = {}, dup = new Set();
+  for (const g of groups) if (g.state !== 'done') { if (seen[g.code]) dup.add(g.code); seen[g.code] = 1; }
+  return dup;
+}
+
+function renderItems() {
+  const box = $('items'); box.innerHTML = '';
+  $('topBar').hidden = !groups.length;
+  const dup = dupCodes();
+  groups.forEach(g => {
+    const d = document.createElement('div');
+    d.className = 'card item' + (g.state === 'done' ? ' done' : '');
+    d.innerHTML = `
+      <a href="${esc(g.img)}" target="_blank"><img class="pic" src="${esc(g.thumb || g.img)}" alt=""></a>
+      <div>
+        <div class="title" dir="auto">${esc(g.title)}</div>
+        <div style="margin:4px 0">${g.variants.map(v => `<span class="tag" dir="auto">${esc(v.attrs || '—')} × ${v.qty}</span>`).join('')}
+          <span class="muted">SHEIN ${esc(g.cost)} → ×${PRICE_MULT} +${PRICE_ADD} = ${esc(sellPrice(g.cost))}</span></div>
+        <div class="form">
+          <div class="grid">
+            <div><label>SKU</label><input type="text" data-f="code" value="${esc(g.code)}" class="${dup.has(g.code) ? 'invalid' : ''}"></div>
+            <div><label>Name <span class="req">*</span></label><input type="text" data-f="name" dir="auto" value="${esc(g.name)}"></div>
+            <div><label>Price <span class="req">*</span></label><input type="number" inputmode="decimal" step="any" data-f="price" value="${esc(g.price)}"></div>
+            <div><label>Stock <span class="req">*</span></label><input type="number" inputmode="numeric" data-f="stock" value="${esc(g.stock)}" title="With variants: used for any variant left blank"></div>
+          </div>
+          <label>Attributes</label>
+          <div class="chips pick"></div>
+          <div class="rows"></div>
+          <div class="vbox"></div>
+          <label>Category</label>
+          <div class="chips cats">${categories.length ? categories.map(c => `<span class="chip ${g.cats.has(c.id) ? 'on' : ''}" data-cat="${c.id}" dir="auto">${esc(c.name)}</span>`).join('')
+            : '<span class="muted">Connect in Settings to load categories.</span>'}</div>
+          <div class="bar" style="margin-top:10px">
+            <button class="primary" data-act="add">Add product</button>
+            <button data-act="skip">Remove</button>
+          </div>
+        </div>
+        <div class="status ${g.state === 'done' ? 'ok' : g.state === 'error' ? 'err' : ''}">${g.msg}</div>
+      </div>`;
+    d.querySelector('.grid').addEventListener('input', e => {
+      const t = e.target;
+      if (t.dataset.f) { g[t.dataset.f] = t.value; t.classList.remove('invalid'); if (t.dataset.f === 'code') markDups(); }
+    });
+    d.querySelector('.cats').addEventListener('click', e => {
+      const c = e.target.closest('.chip');
+      if (c) { const id = +c.dataset.cat; g.cats.has(id) ? g.cats.delete(id) : g.cats.add(id); c.classList.toggle('on'); }
+    });
+    d.querySelector('[data-act=add]').onclick = () => addOne(g, d);
+    d.querySelector('[data-act=skip]').onclick = () => { groups.splice(groups.indexOf(g), 1); renderItems(); };
+    d.querySelector('.vbox').addEventListener('input', e => {
+      const { key, f } = e.target.dataset;
+      if (key) { (g.varVals[key] ||= {})[f] = e.target.value; e.target.classList.remove('invalid'); }
+    });
+    renderAttrs(g, d);
+    box.appendChild(d);
+  });
+  updateSummary();
+}
+
+// attribute chips (all store attributes + Custom) and one box per chosen attribute with its choices
+function renderAttrs(g, card) {
+  const pick = card.querySelector('.pick'), box = card.querySelector('.rows');
+  pick.innerHTML = ''; box.innerHTML = '';
+  const add = r => { g.rows.push(r); renderAttrs(g, card); const a = card.querySelectorAll('.attr'); a[a.length - 1]?.querySelector(r.gid ? '.vals' : 'input.aname')?.focus(); };
+  for (const a of globalAttrs) {
+    const on = g.rows.some(r => r.gid === a.id);
+    const c = document.createElement('span'); c.className = 'chip' + (on ? ' on' : ''); c.dir = 'auto'; c.textContent = a.name;
+    c.onclick = () => on ? (g.rows = g.rows.filter(r => r.gid !== a.id), renderAttrs(g, card)) : add({ gid: a.id, name: '', values: [], variation: true });
+    pick.appendChild(c);
+  }
+  const cu = document.createElement('span'); cu.className = 'chip'; cu.textContent = '+ Custom';
+  cu.onclick = () => add({ gid: 0, name: '', values: [], variation: true });
+  pick.appendChild(cu);
+
+  g.rows.forEach((r, i) => {
+    const d = document.createElement('div'); d.className = 'attr';
+    d.innerHTML = `<div class="attr-top">
+        ${r.gid ? `<strong class="aname" dir="auto">${esc(rowName(r))}</strong>`
+                : `<input type="text" class="aname" dir="auto" placeholder="Attribute name (e.g. Material)" value="${esc(r.name)}">`}
+        <label><input type="checkbox" ${r.variation ? 'checked' : ''}> for variations</label>
+        <button type="button" title="Remove">×</button>
+      </div>
+      <input type="text" class="vals" dir="auto" placeholder="Values, comma separated${r.gid ? ' — or tap below' : ''}" value="${esc(r.values.join(', '))}">
+      <div class="chips"></div>`;
+    const vals = d.querySelector('.vals'), chips = d.querySelector('.chips');
+    const paint = () => chips.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', r.values.some(v => lc(v) === lc(c.textContent))));
+    if (r.gid) for (const t of (gattr(r.gid)?.terms || [])) {
+      const c = document.createElement('span'); c.className = 'chip'; c.dir = 'auto'; c.textContent = t.name;
+      c.onclick = () => {
+        const j = r.values.findIndex(v => lc(v) === lc(t.name));
+        j >= 0 ? r.values.splice(j, 1) : r.values.push(t.name);
+        vals.value = r.values.join(', '); paint(); renderVars(g, card);
+      };
+      chips.appendChild(c);
+    }
+    paint();
+    d.querySelector('input.aname')?.addEventListener('input', e => { r.name = e.target.value; renderVars(g, card); });
+    d.querySelector('input[type=checkbox]').onchange = e => { r.variation = e.target.checked; renderVars(g, card); };
+    d.querySelector('button').onclick = () => { g.rows.splice(i, 1); renderAttrs(g, card); };
+    vals.oninput = () => { r.values = split(vals.value); paint(); renderVars(g, card); };
+    box.appendChild(d);
+  });
+  renderVars(g, card);
+}
+
+function renderVars(g, card) {
+  const box = card.querySelector('.vbox'), list = combos(g);
+  if (!list.length) { box.innerHTML = ''; return; }
+  let h = `<table class="vars"><tr><th>Variant (${list.length})</th><th>Stock (blank = main)</th><th>Price (blank = main)</th></tr>`;
+  for (const v of list) {
+    const val = g.varVals[v.key] || {};
+    h += `<tr><td dir="auto">${esc(v.label)}</td>` +
+      ['stock', 'price'].map(f => `<td><input type="number" inputmode="${f === 'stock' ? 'numeric' : 'decimal'}" step="any" data-key="${esc(v.key)}" data-f="${f}" value="${esc(val[f] ?? '')}"></td>`).join('') + '</tr>';
+  }
+  box.innerHTML = h + '</table>';
+}
+
+function markDups() {
+  const dup = dupCodes();
+  document.querySelectorAll('#items input[data-f=code]').forEach(inp => {
+    inp.classList.toggle('invalid', dup.has(inp.value));
+    inp.title = dup.has(inp.value) ? 'Same SKU as another item — change one' : '';
+  });
+}
+function updateSummary() {
+  const done = groups.filter(g => g.state === 'done').length;
+  $('summary').textContent = `${done} of ${groups.length} added`;
+}
+
+function validate(g, card) {
+  const bad = [];
+  const flag = (sel, what) => { card.querySelectorAll(sel).forEach(el => el.classList.add('invalid')); bad.push(what); };
+  if (!g.name.trim()) flag('[data-f=name]', 'name');
+  if (g.price === '') flag('[data-f=price]', 'price');
+  if (!g.code.trim()) flag('[data-f=code]', 'SKU');
+  if (g.stock === '') {
+    const list = combos(g);
+    const missing = list.filter(v => ((g.varVals[v.key] || {}).stock ?? '') === '');
+    if (!list.length || missing.length) {
+      flag('[data-f=stock]', 'stock');
+      missing.forEach(v => card.querySelectorAll(`.vbox input[data-f=stock]`).forEach(i => { if (i.dataset.key === v.key) i.classList.add('invalid'); }));
+    }
+  }
+  if (dupCodes().has(g.code)) bad.push('SKU used twice in this order');
+  return [...new Set(bad)];
+}
+
+// every value of a store attribute must exist as a term — create missing ones, use the store's spelling
+async function ensureTerms(g) {
+  for (const r of g.rows) {
+    if (!r.gid || !r.values.length) continue;
+    const a = gattr(r.gid);
+    for (let k = 0; k < r.values.length; k++) {
+      let t = a.terms.find(t => lc(t.name) === lc(r.values[k]));
+      if (!t) {
+        const n = await api(`wc/v3/products/attributes/${a.id}/terms`, { method: 'POST', body: JSON.stringify({ name: r.values[k] }) });
+        t = { id: n.id, name: n.name.replace(/&amp;/g, '&') };
+        a.terms.push(t);
+      }
+      r.values[k] = t.name;
+    }
+  }
+}
+
+async function addOne(g, card, quiet) {
+  if (g.state === 'done' || g.state === 'busy') return true;
+  if (!cfg.site) { $('settingsBox').open = true; window.scrollTo(0, 0); return false; }
+  const bad = validate(g, card);
+  const st = card.querySelector('.status');
+  if (bad.length) { if (!quiet) { st.className = 'status err'; st.textContent = 'Required: ' + bad.join(', '); } return false; }
+  g.state = 'busy';
+  card.querySelectorAll('button').forEach(b => b.disabled = true);
+  st.className = 'status'; st.textContent = 'Adding…';
+  try {
+    await ensureTerms(g);
+    const list = combos(g);
+    const variable = list.length > 0;
+    const product = {
+      name: g.name.trim(), type: variable ? 'variable' : 'simple', status: 'publish',
+      sku: g.code.trim(),
+      categories: [...g.cats].map(id => ({ id })),
+      images: [{ src: g.img }],
+      attributes: g.rows.filter(r => r.values.length && rowName(r)).map(r => ({
+        ...(r.gid ? { id: r.gid } : { name: rowName(r) }), options: r.values, visible: true, variation: variable && r.variation,
+      })),
+    };
+    if (!variable) Object.assign(product, { regular_price: g.price, manage_stock: true, stock_quantity: +g.stock });
+    const p = await api('wc/v3/products', { method: 'POST', body: JSON.stringify(product) });
+    if (variable) {
+      const create = list.map(({ picks, key }) => {
+        const val = g.varVals[key] || {};
+        const stock = (val.stock ?? '') !== '' ? val.stock : g.stock;
+        return {
+          regular_price: val.price || g.price, manage_stock: true, stock_quantity: +stock,
+          attributes: picks.map(({ r, v }) => ({ ...(r.gid ? { id: r.gid } : { name: rowName(r) }), option: v })),
+        };
+      });
+      for (let i = 0; i < create.length; i += 100) {
+        const r = await api(`wc/v3/products/${p.id}/variations/batch`, { method: 'POST', body: JSON.stringify({ create: create.slice(i, i + 100) }) });
+        const failed = (r.create || []).filter(x => x.error);
+        if (failed.length) throw new Error(`product created, but ${failed.length} variant(s) failed: ${failed[0].error.message}`);
+      }
+    }
+    g.state = 'done';
+    g.msg = `✓ Added — <a target="_blank" href="${esc(cfg.site)}/wp-admin/post.php?post=${p.id}&action=edit">edit</a> · <a target="_blank" href="${esc(p.permalink)}">view</a>`;
+    card.classList.add('done');
+    st.className = 'status ok'; st.innerHTML = g.msg;
+    updateSummary();
+    return true;
+  } catch (e) {
+    g.state = 'error';
+    g.msg = esc('Error: ' + e.message);
+    st.className = 'status err'; st.textContent = 'Error: ' + e.message;
+    card.querySelectorAll('button').forEach(b => b.disabled = false);
+    return false;
+  }
+}
+
+$('addAll').onclick = async () => {
+  const btn = $('addAll'); btn.disabled = true;
+  const cards = [...document.querySelectorAll('#items .item')];
+  let added = 0, skipped = 0;
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (g.state === 'done') continue;
+    const bad = validate(g, cards[i]);
+    if (bad.length) {
+      skipped++;
+      const st = cards[i].querySelector('.status');
+      st.className = 'status err'; st.textContent = 'Not added — required: ' + bad.join(', ');
+      continue;
+    }
+    if (await addOne(g, cards[i], true)) added++;
+  }
+  btn.disabled = false;
+  $('summary').textContent += ` — this run: ${added} added` + (skipped ? `, ${skipped} not ready (marked red)` : '');
+};
+$('clearAll').onclick = () => { groups = []; renderItems(); setStatus($('importStatus'), ''); };
+
+function setStatus(el, msg, cls = '') { el.textContent = msg; el.className = 'status ' + cls; }
+
+if (!cfg.site || !cfg.user) $('howBox').open = true;
+loadCats();
+</script>
+</body>
+</html>
