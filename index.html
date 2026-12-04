@@ -103,6 +103,7 @@
     <button class="primary" id="addAll">Add all ready items</button>
     <span class="muted" id="summary"></span>
     <span style="flex:1"></span>
+    <button id="hideSingles">Hide 1-pc products</button>
     <button id="clearAll">Clear list</button>
   </div>
   <div id="items"></div>
@@ -122,6 +123,9 @@ let cfg = {};
 try { cfg = JSON.parse(localStorage.getItem('qpa_cfg') || '{}'); } catch {}
 let categories = [];
 let groups = [];
+let hideSingles = false;   // hide products whose ordered pieces add up to 1
+const pcs = g => g.variants.reduce((n, v) => n + v.qty, 0);
+const isHidden = g => hideSingles && pcs(g) === 1;
 
 // ---------- bookmarklet (runs on the SHEIN order detail page) ----------
 function sheinCopy() {
@@ -284,6 +288,7 @@ function renderItems() {
   groups.forEach(g => {
     const d = document.createElement('div');
     d.className = 'card item' + (g.state === 'done' ? ' done' : '');
+    if (isHidden(g)) d.style.display = 'none';
     d.innerHTML = `
       <a href="${esc(g.img)}" target="_blank"><img class="pic" src="${esc(g.thumb || g.img)}" alt=""></a>
       <div>
@@ -398,7 +403,9 @@ function markDups() {
 }
 function updateSummary() {
   const done = groups.filter(g => g.state === 'done').length;
-  $('summary').textContent = `${done} of ${groups.length} added`;
+  const hidden = groups.filter(isHidden).length;
+  $('summary').textContent = `${done} of ${groups.length} added` + (hidden ? ` · ${hidden} hidden (1 pc)` : '');
+  $('hideSingles').textContent = hideSingles ? 'Show all products' : 'Hide 1-pc products';
 }
 
 function validate(g, card) {
@@ -496,7 +503,7 @@ $('addAll').onclick = async () => {
   let added = 0, skipped = 0;
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
-    if (g.state === 'done') continue;
+    if (g.state === 'done' || isHidden(g)) continue;   // hidden 1-pc products are not added
     const bad = validate(g, cards[i]);
     if (bad.length) {
       skipped++;
@@ -509,6 +516,7 @@ $('addAll').onclick = async () => {
   btn.disabled = false;
   $('summary').textContent += ` — this run: ${added} added` + (skipped ? `, ${skipped} not ready (marked red)` : '');
 };
+$('hideSingles').onclick = () => { hideSingles = !hideSingles; renderItems(); };
 $('clearAll').onclick = () => { groups = []; renderItems(); setStatus($('importStatus'), ''); };
 
 function setStatus(el, msg, cls = '') { el.textContent = msg; el.className = 'status ' + cls; }
