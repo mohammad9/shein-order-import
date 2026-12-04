@@ -503,7 +503,7 @@ $('addAll').onclick = async () => {
   let added = 0, skipped = 0;
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
-    if (g.state === 'done' || isHidden(g)) continue;   // hidden 1-pc products are not added
+    if (g.state === 'done') continue;
     const bad = validate(g, cards[i]);
     if (bad.length) {
       skipped++;
