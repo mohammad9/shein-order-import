@@ -119,9 +119,9 @@ const NAME_DIGITS = 5;   // product name = last 5 digits of the SHEIN SKU
 // selling price = SHEIN price × 1.5 + 3, rounded to 2 decimals
 const PRICE_MULT = 1.5, PRICE_ADD = 3;
 const sellPrice = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * PRICE_MULT + PRICE_ADD).toFixed(2)); };
-// product cost (saved to WooCommerce Cost of Goods) = SHEIN price × 1520
+// product cost (saved to WooCommerce Cost of Goods) = SHEIN price × 1520, in thousands (7.61 → 11.567)
 const COST_MULT = 1520;
-const costOf = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * COST_MULT).toFixed(2)); };
+const costOf = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * COST_MULT / 1000).toFixed(3)); };
 const lc = s => s.toLocaleLowerCase();
 const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
 let globalAttrs = [];   // store attributes: [{ id, name, terms: [{ id, name }] }]
@@ -300,7 +300,7 @@ function renderItems() {
       <div>
         <div class="title" dir="auto">${esc(g.title)}</div>
         <div style="margin:4px 0">${g.variants.map(v => `<span class="tag" dir="auto">${esc(v.attrs || '—')} × ${v.qty}</span>`).join('')}
-          <span class="muted">SHEIN ${esc(g.cost)} → price ×${PRICE_MULT} +${PRICE_ADD} = ${esc(sellPrice(g.cost))} · cost ×${COST_MULT} = ${esc(costOf(g.cost))}</span></div>
+          <span class="muted">SHEIN ${esc(g.cost)} → price ×${PRICE_MULT} +${PRICE_ADD} = ${esc(sellPrice(g.cost))} · cost ×${COST_MULT} ÷1000 = ${esc(costOf(g.cost))}</span></div>
         <div class="form">
           <div class="grid">
             <div><label>SKU</label><input type="text" data-f="code" value="${esc(g.code)}" class="${dup.has(g.code) ? 'invalid' : ''}"></div>
