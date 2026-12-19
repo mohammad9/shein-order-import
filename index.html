@@ -38,7 +38,10 @@
   .item { display:grid; grid-template-columns:150px 1fr; gap:14px; }
   .item img.pic { width:150px; height:200px; object-fit:cover; border-radius:8px; border:1px solid var(--line); background:#eee; }
   .item .title { font-size:13px; color:var(--muted); max-height:3.6em; overflow:hidden; }
-  .item .grid { display:grid; grid-template-columns:110px 1fr 110px 110px; gap:10px; }
+  .item .grid { display:grid; grid-template-columns:110px 1fr 100px 110px 90px; gap:10px; }
+  .catrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; padding-inline-start:12px; border-inline-start:2px solid var(--line); }
+  .catrow:first-child { margin-top:0; padding-inline-start:0; border:0; }
+  .catrow .muted { margin-inline-end:2px; }
   .item.done { opacity:.6; }
   .item.done .form { display:none; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; margin-inline-end:4px; }
@@ -116,6 +119,9 @@ const NAME_DIGITS = 5;   // product name = last 5 digits of the SHEIN SKU
 // selling price = SHEIN price × 1.5 + 3, rounded to 2 decimals
 const PRICE_MULT = 1.5, PRICE_ADD = 3;
 const sellPrice = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * PRICE_MULT + PRICE_ADD).toFixed(2)); };
+// product cost (saved to WooCommerce Cost of Goods) = SHEIN price × 1520
+const COST_MULT = 1520;
+const costOf = cost => { const n = parseFloat(String(cost).replace(/[^\d.]/g, '')); return isNaN(n) ? '' : String(+(n * COST_MULT).toFixed(2)); };
 const lc = s => s.toLocaleLowerCase();
 const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
 let globalAttrs = [];   // store attributes: [{ id, name, terms: [{ id, name }] }]
@@ -190,7 +196,7 @@ async function loadCats(statusEl = $('importStatus')) {
       batch = await api(`wc/v3/products/categories?per_page=100&page=${page++}&orderby=name`);
       all = all.concat(batch);
     } while (batch.length === 100);
-    categories = all.map(c => ({ id: c.id, name: c.name.replace(/&amp;/g, '&') }));
+    categories = all.map(c => ({ id: c.id, parent: c.parent || 0, name: c.name.replace(/&amp;/g, '&') }));
     const attrs = await api('wc/v3/products/attributes');
     globalAttrs = [];
     for (const a of attrs) {
@@ -224,7 +230,7 @@ function importOrder(text) {
     if (!g) {
       // WooCommerce SKU = the full SHEIN SKU; name starts as its last digits
       g = { sku: it.sku, code: it.sku.trim(), title: it.title, cost: it.cost, img: it.img, thumb: it.thumb,
-            name: it.sku.replace(/\D/g, '').slice(-NAME_DIGITS), price: sellPrice(it.cost), cats: new Set(), variants: [], rows: [], varVals: {}, state: 'todo', msg: '' };
+            name: it.sku.replace(/\D/g, '').slice(-NAME_DIGITS), price: sellPrice(it.cost), pcost: costOf(it.cost), cats: new Set(), variants: [], rows: [], varVals: {}, state: 'todo', msg: '' };
       groups.push(g);
       made.add(g);
     }
@@ -294,21 +300,21 @@ function renderItems() {
       <div>
         <div class="title" dir="auto">${esc(g.title)}</div>
         <div style="margin:4px 0">${g.variants.map(v => `<span class="tag" dir="auto">${esc(v.attrs || '—')} × ${v.qty}</span>`).join('')}
-          <span class="muted">SHEIN ${esc(g.cost)} → ×${PRICE_MULT} +${PRICE_ADD} = ${esc(sellPrice(g.cost))}</span></div>
+          <span class="muted">SHEIN ${esc(g.cost)} → price ×${PRICE_MULT} +${PRICE_ADD} = ${esc(sellPrice(g.cost))} · cost ×${COST_MULT} = ${esc(costOf(g.cost))}</span></div>
         <div class="form">
           <div class="grid">
             <div><label>SKU</label><input type="text" data-f="code" value="${esc(g.code)}" class="${dup.has(g.code) ? 'invalid' : ''}"></div>
             <div><label>Name <span class="req">*</span></label><input type="text" data-f="name" dir="auto" value="${esc(g.name)}"></div>
             <div><label>Price <span class="req">*</span></label><input type="number" inputmode="decimal" step="any" data-f="price" value="${esc(g.price)}"></div>
             <div><label>Stock <span class="req">*</span></label><input type="number" inputmode="numeric" data-f="stock" value="${esc(g.stock)}" title="With variants: used for any variant left blank"></div>
+            <div><label>Cost</label><input type="number" inputmode="decimal" step="any" data-f="pcost" value="${esc(g.pcost)}" title="Saved to WooCommerce Cost of Goods"></div>
           </div>
           <label>Attributes</label>
           <div class="chips pick"></div>
           <div class="rows"></div>
           <div class="vbox"></div>
           <label>Category</label>
-          <div class="chips cats">${categories.length ? categories.map(c => `<span class="chip ${g.cats.has(c.id) ? 'on' : ''}" data-cat="${c.id}" dir="auto">${esc(c.name)}</span>`).join('')
-            : '<span class="muted">Connect in Settings to load categories.</span>'}</div>
+          <div class="cats"></div>
           <div class="bar" style="margin-top:10px">
             <button class="primary" data-act="add">Add product</button>
             <button data-act="skip">Remove</button>
@@ -320,10 +326,7 @@ function renderItems() {
       const t = e.target;
       if (t.dataset.f) { g[t.dataset.f] = t.value; t.classList.remove('invalid'); if (t.dataset.f === 'code') markDups(); }
     });
-    d.querySelector('.cats').addEventListener('click', e => {
-      const c = e.target.closest('.chip');
-      if (c) { const id = +c.dataset.cat; g.cats.has(id) ? g.cats.delete(id) : g.cats.add(id); c.classList.toggle('on'); }
-    });
+    renderCats(g, d.querySelector('.cats'));
     d.querySelector('[data-act=add]').onclick = () => addOne(g, d);
     d.querySelector('[data-act=skip]').onclick = () => { groups.splice(groups.indexOf(g), 1); renderItems(); };
     d.querySelector('.vbox').addEventListener('input', e => {
@@ -334,6 +337,32 @@ function renderItems() {
     box.appendChild(d);
   });
   updateSummary();
+}
+
+// category chips: main categories first; picking one that has subcategories shows them under it
+const catKids = id => categories.filter(c => c.parent === id);
+function renderCats(g, box) {
+  if (!categories.length) { box.innerHTML = '<span class="muted">Connect in Settings to load categories.</span>'; return; }
+  let h = '';
+  const level = (parent, title) => {
+    const list = catKids(parent);
+    if (!list.length) return;
+    h += `<div class="catrow chips">${title ? `<span class="muted" dir="auto">${esc(title)} ›</span>` : ''}` +
+      list.map(c => `<span class="chip ${g.cats.has(c.id) ? 'on' : ''}" data-cat="${c.id}" dir="auto">${esc(c.name)}${catKids(c.id).length ? ' ▾' : ''}</span>`).join('') + '</div>';
+    list.filter(c => g.cats.has(c.id)).forEach(c => level(c.id, c.name));
+  };
+  level(0, '');
+  box.innerHTML = h;
+  box.onclick = e => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    const id = +c.dataset.cat;
+    if (g.cats.has(id)) {
+      // unpicking a category also unpicks its subcategories
+      const drop = x => { g.cats.delete(x); catKids(x).forEach(k => drop(k.id)); };
+      drop(id);
+    } else g.cats.add(id);
+    renderCats(g, box);
+  };
 }
 
 // attribute chips (all store attributes + Custom) and one box per chosen attribute with its choices
@@ -465,6 +494,8 @@ async function addOne(g, card, quiet) {
         ...(r.gid ? { id: r.gid } : { name: rowName(r) }), options: r.values, visible: true, variation: variable && r.variation,
       })),
     };
+    const cogs = String(g.pcost ?? '').trim() !== '' ? { cost_of_goods_sold: { values: [{ defined_value: +g.pcost }] } } : {};
+    Object.assign(product, cogs);
     if (!variable) Object.assign(product, { regular_price: g.price, manage_stock: true, stock_quantity: +g.stock });
     const p = await api('wc/v3/products', { method: 'POST', body: JSON.stringify(product) });
     if (variable) {
@@ -472,7 +503,7 @@ async function addOne(g, card, quiet) {
         const val = g.varVals[key] || {};
         const stock = (val.stock ?? '') !== '' ? val.stock : g.stock;
         return {
-          regular_price: val.price || g.price, manage_stock: true, stock_quantity: +stock,
+          regular_price: val.price || g.price, manage_stock: true, stock_quantity: +stock, ...cogs,
           attributes: picks.map(({ r, v }) => ({ ...(r.gid ? { id: r.gid } : { name: rowName(r) }), option: v })),
         };
       });
